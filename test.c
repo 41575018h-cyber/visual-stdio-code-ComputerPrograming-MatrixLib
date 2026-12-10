@@ -1,93 +1,178 @@
-#include <math.h>
-#include <stdbool.h>
+#ifndef MATRIX_H
+#define MATRIX_H
+
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>
+#include <math.h>
 
-#define EPS 1e-9 /* 浮點數精度與主元為零判斷門檻 */
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-/* 計算 n x n 矩陣 A 的反矩陣存入 inv；成功回傳 true，不可逆或非方陣回傳 false */
-bool matrix_inverse(const double *A, int rows, int cols, double *inv) {
-    /* 1. 必須是正維度方陣 */
-    if (A == NULL || inv == NULL || rows <= 0 || rows != cols) {
+// 定義浮點數誤差容忍值，避免除以極小值或浮點數精度問題
+#define MATRIX_EPSILON 1e-9
+
+/**
+ * 動態配置 rows x cols 的二維陣列
+ */
+static inline double** allocateMatrix(int rows, int cols) {
+    if (rows <= 0 || cols <= 0) return NULL;
+
+    double** mat = (double**)malloc((size_t)rows * sizeof(double*));
+    if (!mat) return NULL;
+
+    for (int i = 0; i < rows; i++) {
+        mat[i] = (double*)calloc((size_t)cols, sizeof(double));
+        if (!mat[i]) {
+            for (int j = 0; j < i; j++) {
+                free(mat[j]);
+            }
+            free(mat);
+            return NULL;
+        }
+    }
+    return mat;
+}
+
+/**
+ * 釋放二維陣列記憶體
+ */
+static inline void freeMatrix(double** mat, int rows) {
+    if (!mat || rows <= 0) return;
+    for (int i = 0; i < rows; i++) {
+        free(mat[i]);
+    }
+    free(mat);
+}
+
+/**
+ * 列印矩陣（處理 -0.0000 顯示問題）
+ */
+static inline void printMatrix(double** mat, int rows, int cols) {
+    if (!mat || rows <= 0 || cols <= 0) return;
+
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            double val = (fabs(mat[i][j]) < MATRIX_EPSILON) ? 0.0 : mat[i][j];
+            printf("%10.4f ", val);
+        }
+        printf("\n");
+    }
+}
+
+/**
+ * 計算反矩陣 (使用 Gauss-Jordan 消去法 + 部分選主元)
+ * 回傳值: true 表示成功求得反矩陣；false 表示非方陣、記憶體不足或為奇異矩陣(無反矩陣)
+ */
+static inline bool invertMatrix(double** A, double** inv, int rows, int cols) {
+    if (!A || !inv) {
+        printf("[錯誤] 矩陣指標為空。\n");
+        return false;
+    }
+
+    // 1. 判斷是否為方陣
+    if (rows != cols || rows <= 0) {
+        printf("[錯誤] 輸入矩陣不是方陣 (%d x %d)，無法計算反矩陣。\n", rows, cols);
         return false;
     }
 
     int n = rows;
-    /* 建立增廣矩陣 [A | I]，大小為 n x (2n) */
-    double *aug = (double *)malloc((size_t)n * (size_t)(2 * n) * sizeof(double));
-    if (aug == NULL) {
+    // 建立增廣矩陣 [A | I]，大小為 n x 2n
+    double** aug = allocateMatrix(n, 2 * n);
+    if (!aug) {
+        printf("[錯誤] 記憶體配置失敗。\n");
         return false;
     }
 
+    // 初始化增廣矩陣：左半邊為 A，右半邊為單位矩陣 I
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-            aug[i * 2 * n + j] = A[i * n + j];
-            aug[i * 2 * n + (n + j)] = (i == j) ? 1.0 : 0.0; /* 右側放單位矩陣 I */
+            aug[i][j] = A[i][j];
+            aug[i][j + n] = (i == j) ? 1.0 : 0.0;
         }
     }
 
-    /* 2. Gauss-Jordan 消去法（搭配選最大主元，避免除以接近 0 的數） */
-    for (int col = 0; col < n; col++) {
-        /* 找目前欄位中絕對值最大的列當主元 */
-        int pivot = col;
-        for (int row = col + 1; row < n; row++) {
-            if (fabs(aug[row * 2 * n + col]) > fabs(aug[pivot * 2 * n + col])) {
-                pivot = row;
+    // 2. Gauss-Jordan 消去法
+    for (int i = 0; i < n; i++) {
+        // 部分選主元 (Partial Pivoting)：尋找第 i 欄中絕對值最大的列
+        int pivotRow = i;
+        double maxVal = fabs(aug[i][i]);
+        for (int k = i + 1; k < n; k++) {
+            if (fabs(aug[k][i]) > maxVal) {
+                maxVal = fabs(aug[k][i]);
+                pivotRow = k;
             }
         }
 
-        /* 主元太小代表矩陣奇異（行列式趨近 0），不存在反矩陣 */
-        if (fabs(aug[pivot * 2 * n + col]) < EPS) {
-            free(aug);
+        // 3. 判斷主元是否趨近於 0 (奇異矩陣檢查，避免除以零)
+        if (maxVal < MATRIX_EPSILON) {
+            printf("[錯誤] 此矩陣為奇異矩陣 (行列式為 0)，不存在反矩陣。\n");
+            freeMatrix(aug, n);
             return false;
         }
 
-        /* 交換列 */
-        if (pivot != col) {
-            for (int j = 0; j < 2 * n; j++) {
-                double tmp = aug[col * 2 * n + j];
-                aug[col * 2 * n + j] = aug[pivot * 2 * n + j];
-                aug[pivot * 2 * n + j] = tmp;
-            }
+        // 若最大主元不在目前列，則交換兩列
+        if (pivotRow != i) {
+            double* temp = aug[i];
+            aug[i] = aug[pivotRow];
+            aug[pivotRow] = temp;
         }
 
-        /* 主元列除以主元，讓主元變成 1 */
-        double div = aug[col * 2 * n + col];
+        // 將主元列歸一化
+        double pivot = aug[i][i];
         for (int j = 0; j < 2 * n; j++) {
-            aug[col * 2 * n + j] /= div;
+            aug[i][j] /= pivot;
         }
 
-        /* 把其他列在同一欄的元素消成 0 */
-        for (int row = 0; row < n; row++) {
-            if (row == col) continue;
-            double factor = aug[row * 2 * n + col];
-            for (int j = 0; j < 2 * n; j++) {
-                aug[row * 2 * n + j] -= factor * aug[col * 2 * n + j];
+        // 消去其他列在該欄的元素
+        for (int k = 0; k < n; k++) {
+            if (k != i) {
+                double factor = aug[k][i];
+                for (int j = 0; j < 2 * n; j++) {
+                    aug[k][j] -= factor * aug[i][j];
+                }
             }
         }
     }
 
-    /* 取出右側的反矩陣 */
+    // 4. 提取右半邊結果至 inv 矩陣
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-            inv[i * n + j] = aug[i * 2 * n + (n + j)];
+            inv[i][j] = aug[i][j + n];
         }
     }
 
-    free(aug);
+    freeMatrix(aug, n);
     return true;
 }
 
-/* 3. 驗證 A * inv 是否近似單位矩陣 I */
-bool verify_inverse(const double *A, const double *inv, int n) {
+/**
+ * 矩陣相乘 C = A * B (皆為 n x n 方陣)
+ */
+static inline void multiplyMatrix(double** A, double** B, double** C, int n) {
+    if (!A || !B || !C || n <= 0) return;
+
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-            double sum = 0.0;
+            C[i][j] = 0.0;
             for (int k = 0; k < n; k++) {
-                sum += A[i * n + k] * inv[k * n + j];
+                C[i][j] += A[i][k] * B[k][j];
             }
+        }
+    }
+}
+
+/**
+ * 驗證矩陣是否近似於單位矩陣 I
+ */
+static inline bool verifyIdentity(double** mat, int n, double tolerance) {
+    if (!mat || n <= 0) return false;
+
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
             double expected = (i == j) ? 1.0 : 0.0;
-            if (fabs(sum - expected) > 1e-6) {
+            if (fabs(mat[i][j] - expected) > tolerance) {
                 return false;
             }
         }
@@ -95,24 +180,8 @@ bool verify_inverse(const double *A, const double *inv, int n) {
     return true;
 }
 
-int main(void) {
-    /* 可逆 2x2 矩陣測試 */
-    double A[4] = {4, 7, 2, 6};
-    double inv[4] = {0};
-
-    if (matrix_inverse(A, 2, 2, inv)) {
-        printf("反矩陣:\n[ %.4f, %.4f ]\n[ %.4f, %.4f ]\n", inv[0], inv[1], inv[2], inv[3]);
-        printf("A * inv ≈ I 驗證：%s\n", verify_inverse(A, inv, 2) ? "通過" : "未通過");
-    } else {
-        printf("不存在反矩陣\n");
-    }
-
-    /* 不可逆（奇異）矩陣測試 */
-    double singular[4] = {1, 2, 2, 4};
-    double inv_s[4] = {0};
-    if (!matrix_inverse(singular, 2, 2, inv_s)) {
-        printf("奇異矩陣正確判斷：不存在反矩陣\n");
-    }
-
-    return 0;
+#ifdef __cplusplus
 }
+#endif
+
+#endif // MATRIX_H
