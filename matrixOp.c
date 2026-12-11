@@ -14,6 +14,7 @@ float*transpose(float* A, int rows, int cols)
     return result;
 }
 
+
 float*invMatrix3x3(float* A, int rows, int cols)
 {
     float* adj = adjoint(A, rows, cols);
@@ -34,3 +35,4 @@ float*invMatrix3x3(float* A, int rows, int cols)
     free(adj);
     return inv;
 }
+
