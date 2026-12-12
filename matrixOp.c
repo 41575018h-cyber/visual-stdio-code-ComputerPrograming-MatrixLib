@@ -1,38 +1,24 @@
-#include"matrixOp.h"
-#include<stdio.h>
+#include"matrix.h"
+#include <stdio.h>
+#include <stdlib.h>
 
-float*transpose(float* A, int rows, int cols)
+float* matrixMultiply3x3(float* A, float* B, int rowsA, int colsA, int colsB)
 {
-    float* result = (float*)malloc(sizeof(float) * rows * cols);
-    for (int i = 0; i < rows; i++)
-    {
-        for (int j = 0; j < cols; j++)
-        {
-            result[j * rows + i] = A[i * cols + j];
-        }
-    }
-    return result;
-}
-
-
-float*invMatrix3x3(float* A, int rows, int cols)
-{
-    float* adj = adjoint(A, rows, cols);
-    float det = determinant3x3(A)[0];
-    if (det == 0)
-    {
-        printf("Matrix is singular and cannot be inverted.\n");
+    float* C = (float*)malloc((size_t)rowsA * (size_t)colsB * sizeof(float));
+    if (C == NULL) {
         return NULL;
     }
-    float* inv = (float*)malloc(sizeof(float) * rows * cols);
-    for (int i = 0; i < rows; i++)
+
+    for (int i = 0; i < rowsA; i++)
     {
-        for (int j = 0; j < cols; j++)
+        for (int j = 0; j < colsB; j++)
         {
-            inv[i * cols + j] = adj[i * cols + j] / det;
+            C[i * colsB + j] = 0.0f;
+            for (int k = 0; k < colsA; k++)
+            {
+                C[i * colsB + j] += A[i * colsA + k] * B[k * colsB + j];
+            }
         }
     }
-    free(adj);
-    return inv;
+    return C;
 }
-
