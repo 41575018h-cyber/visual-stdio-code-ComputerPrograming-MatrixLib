@@ -1,5 +1,8 @@
 #ifndef MATRIX_H
 #define MATRIX_H
+/* Row-major storage. Each function owns its result until its next call.
+   Copy before reuse. Never free a result. Determinants return one float.
+   Use separate input arrays. NULL indicates invalid input or no inverse. */
 
 float* matrixAdd(float* A, float* B, int rows, int cols);
 float*elementWiseMultiply(float* A, float* B, int rows, int cols);
