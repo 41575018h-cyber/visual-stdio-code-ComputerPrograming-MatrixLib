@@ -34,10 +34,10 @@ void testMatrixAdd(float* A, float* B,
     }
 
     // 釋放記憶體
-    free(C);
+    /* Result belongs to the library. */
 }
 
-int main()
+int test_matrixAdd(void)
 {
     // 測試一：正數矩陣
     float A[] = {1, 2, 3, 4};
